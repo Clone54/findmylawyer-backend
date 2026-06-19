@@ -7,6 +7,7 @@ import jwt from 'jsonwebtoken';
 import 'dotenv/config';
 import path from 'path';
 import Stripe from 'stripe';
+import { createServer as createViteServer } from 'vite';
 
 import { User, LawyerProfile, HireRequest, Comment, Transaction } from './server/models.js';
 
@@ -80,7 +81,7 @@ app.post('/api/auth/register', async (req, res) => {
     const authProvider = req.body.authProvider || 'local';
     
     let userRole = role;
-    if (userRole === 'admin') userRole = 'user';
+    if (userRole === 'admin') userRole = 'user'; // Prevent registering admin via endpoint
     
     let hashedPassword = undefined;
     if (password) {
@@ -199,6 +200,7 @@ app.get('/api/lawyers/top', async (req, res) => {
       }
     }
 
+    // fallback if no hires
     if (results.length < 3) {
       const fallbacks = await LawyerProfile.find({ isPublished: { $ne: false } }).populate('userId').limit(10);
       for (const f of fallbacks) {
@@ -244,6 +246,7 @@ app.get('/api/lawyers', async (req, res) => {
         .limit(limitParams || 50);
     }
 
+    // Filter out profiles with null user (e.g. deleted users)
     result = result.filter(p => p.userId != null);
 
     res.json(result);
@@ -432,15 +435,26 @@ app.get('/api/lawyer/profile', authMiddleware, verifyRole(['lawyer']), async (re
 
 app.put('/api/lawyer/profile', authMiddleware, verifyRole(['lawyer']), async (req, res) => {
   try {
+    const { specialization, bio, hourlyRate, isAvailable } = req.body;
     let profile = await LawyerProfile.findOne({ userId: req.user.id });
     if (profile) {
-      Object.assign(profile, req.body);
+      if (specialization !== undefined) profile.specialization = specialization;
+      if (bio !== undefined) profile.bio = bio;
+      if (hourlyRate !== undefined) profile.hourlyRate = Number(hourlyRate);
+      if (isAvailable !== undefined) profile.isAvailable = isAvailable;
     } else {
-      profile = new LawyerProfile({ ...req.body, userId: req.user.id });
+      profile = new LawyerProfile({
+        userId: req.user.id,
+        specialization,
+        bio,
+        hourlyRate: Number(hourlyRate),
+        isAvailable
+      });
     }
     await profile.save();
     res.json(profile);
   } catch (err) {
+    console.error('Failed to update lawyer profile:', err);
     res.status(500).json({ message: err.message });
   }
 });
@@ -499,7 +513,6 @@ app.get('/api/admin/analytics', authMiddleware, verifyRole(['admin']), async (re
     res.status(500).json({ message: err.message });
   }
 });
-
 
 async function startServer() {
   try {
