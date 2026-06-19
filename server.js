@@ -80,7 +80,7 @@ app.post('/api/auth/register', async (req, res) => {
     const authProvider = req.body.authProvider || 'local';
     
     let userRole = role;
-    if (userRole === 'admin') userRole = 'user'; // Prevent registering admin via endpoint
+    if (userRole === 'admin') userRole = 'user';
     
     let hashedPassword = undefined;
     if (password) {
@@ -193,15 +193,14 @@ app.get('/api/lawyers/top', async (req, res) => {
 
     let results = [];
     for (const item of topLawyersAgg) {
-      const profile = await LawyerProfile.findOne({ userId: item._id, isPublished: true }).populate('userId');
+      const profile = await LawyerProfile.findOne({ userId: item._id, isPublished: { $ne: false } }).populate('userId');
       if (profile && profile.userId) {
         results.push({ ...profile.toObject(), hiresCount: item.hires });
       }
     }
 
-    // fallback if no hires
     if (results.length < 3) {
-      const fallbacks = await LawyerProfile.find({ isPublished: true }).populate('userId').limit(10);
+      const fallbacks = await LawyerProfile.find({ isPublished: { $ne: false } }).populate('userId').limit(10);
       for (const f of fallbacks) {
         if (f && f.userId && f.userId._id) {
           if (!results.find(r => r.userId && r.userId._id && r.userId._id.toString() === f.userId._id.toString())) {
@@ -230,7 +229,7 @@ app.get('/api/lawyers', async (req, res) => {
       const userIds = users.map(u => u._id);
 
       result = await LawyerProfile.find({
-        isPublished: true,
+        isPublished: { $ne: false },
         $or: [
           { userId: { $in: userIds } },
           { specialization: { $regex: search, $options: 'i' } }
@@ -240,12 +239,11 @@ app.get('/api/lawyers', async (req, res) => {
       .limit(limitParams || 50);
       
     } else {
-      result = await LawyerProfile.find({ isPublished: true })
+      result = await LawyerProfile.find({ isPublished: { $ne: false } })
         .populate('userId')
         .limit(limitParams || 50);
     }
 
-    // Filter out profiles with null user (e.g. deleted users)
     result = result.filter(p => p.userId != null);
 
     res.json(result);
