@@ -7,7 +7,6 @@ import jwt from 'jsonwebtoken';
 import 'dotenv/config';
 import path from 'path';
 import Stripe from 'stripe';
-import { createServer as createViteServer } from 'vite';
 
 import { User, LawyerProfile, HireRequest, Comment, Transaction } from './server/models.js';
 
